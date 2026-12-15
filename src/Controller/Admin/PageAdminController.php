@@ -32,6 +32,7 @@ final class PageAdminController extends AbstractController
         'a-propos',
         'admin',
         'api',
+        'apercu',
         'register',
         '_next',
         'favicon-ico',
