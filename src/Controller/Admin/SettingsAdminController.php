@@ -196,7 +196,7 @@ final class SettingsAdminController extends AbstractController
             $appearance = $settings->getAppearanceData() ?? [];
 
             if (array_key_exists('themePreset', $payload['appearance'])) {
-                $validPresets = ['ayurveda', 'spa-luxe', 'nature', 'zen', 'energique'];
+                $validPresets = ['helene', 'ayurveda', 'spa-luxe', 'nature', 'zen', 'energique'];
                 $preset = trim((string) $payload['appearance']['themePreset']);
                 if (in_array($preset, $validPresets, true)) {
                     $appearance['themePreset'] = $preset;
