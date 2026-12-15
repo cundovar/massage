@@ -44,6 +44,8 @@ security:
         - { path: ^/api/settings$, roles: PUBLIC_ACCESS }
         - { path: ^/api/navigation$, roles: PUBLIC_ACCESS }
         - { path: ^/api/pages, roles: PUBLIC_ACCESS }
+        # Aperçu d'une version : protégé par son jeton, impossible à deviner.
+        - { path: ^/api/preview/, roles: PUBLIC_ACCESS }
         - { path: ^/api/services$, roles: PUBLIC_ACCESS }
         - { path: ^/api/reservation-requests$, roles: PUBLIC_ACCESS }
         - { path: ^/api/contact$, roles: PUBLIC_ACCESS }

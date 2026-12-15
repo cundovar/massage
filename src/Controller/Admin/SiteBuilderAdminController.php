@@ -5,11 +5,9 @@ declare(strict_types=1);
 namespace App\Controller\Admin;
 
 use App\Entity\Page;
-use App\Entity\SiteBuilderProject;
 use App\Repository\PageRepository;
 use App\Repository\SiteBuilderProjectRepository;
-use App\Service\PageContentSanitizer;
-use Doctrine\ORM\EntityManagerInterface;
+use App\Service\SiteBuilderVersionManager;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -24,8 +22,7 @@ final class SiteBuilderAdminController extends AbstractController
     public function __construct(
         private readonly SiteBuilderProjectRepository $projectRepository,
         private readonly PageRepository $pageRepository,
-        private readonly PageContentSanitizer $sanitizer,
-        private readonly EntityManagerInterface $entityManager,
+        private readonly SiteBuilderVersionManager $versionManager,
     ) {
     }
 
@@ -63,54 +60,20 @@ final class SiteBuilderAdminController extends AbstractController
             return $this->json(['error' => 'Le champ project est obligatoire.'], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
-        $exports = $payload->pages ?? new \stdClass();
-        if (!$exports instanceof \stdClass) {
-            return $this->json(['error' => 'Le champ pages est invalide.'], Response::HTTP_UNPROCESSABLE_ENTITY);
+        try {
+            $exports = $this->versionManager->sanitizeExports($payload->pages ?? null);
+        } catch (\InvalidArgumentException $exception) {
+            return $this->json(['error' => $exception->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
-        $pages = [];
-        foreach (get_object_vars($exports) as $pageId => $export) {
-            $page = $this->pageRepository->find((int) $pageId);
-            if ($page === null) {
-                return $this->json(['error' => sprintf('Page %s introuvable.', $pageId)], Response::HTTP_UNPROCESSABLE_ENTITY);
-            }
+        $result = $this->versionManager->saveLive(
+            json_encode($payload->project, JSON_THROW_ON_ERROR),
+            $exports,
+            is_string($payload->updatedAt ?? null) ? $payload->updatedAt : null,
+            $this->getUser()?->getUserIdentifier() ?? 'inconnu',
+        );
 
-            if (!is_string($export->html ?? null) || !is_string($export->css ?? null)) {
-                return $this->json(['error' => sprintf('Export invalide pour la page "%s".', $page->getSlug())], Response::HTTP_UNPROCESSABLE_ENTITY);
-            }
-
-            if (!$this->sanitizer->isCssAllowed($export->css)) {
-                return $this->json(['error' => sprintf('CSS non autorisé sur la page "%s".', $page->getSlug())], Response::HTTP_UNPROCESSABLE_ENTITY);
-            }
-
-            $pages[] = [$page, $this->sanitizer->sanitizeHtml($export->html), $export->css];
-        }
-
-        $projectJson = json_encode($payload->project, JSON_THROW_ON_ERROR);
-        $expectedUpdatedAt = is_string($payload->updatedAt ?? null) ? $payload->updatedAt : null;
-
-        $project = $this->entityManager->wrapInTransaction(function () use ($projectJson, $expectedUpdatedAt, $pages): ?SiteBuilderProject {
-            $project = $this->projectRepository->findMainForUpdate();
-
-            if ($project?->getUpdatedAt()->format(DATE_ATOM) !== $expectedUpdatedAt) {
-                return null;
-            }
-
-            if ($project === null) {
-                $project = new SiteBuilderProject($projectJson);
-                $this->entityManager->persist($project);
-            } else {
-                $project->replaceProject($projectJson);
-            }
-
-            foreach ($pages as [$page, $html, $css]) {
-                $page->setHtml($html)->setCss($css)->setUpdatedAt(new \DateTimeImmutable());
-            }
-
-            return $project;
-        });
-
-        if ($project === null) {
+        if ($result === null) {
             return $this->json(
                 ['error' => 'Le site a été modifié ailleurs entre-temps. Rechargez avant d\'enregistrer.'],
                 Response::HTTP_CONFLICT
@@ -118,8 +81,8 @@ final class SiteBuilderAdminController extends AbstractController
         }
 
         return $this->json([
-            'updatedAt' => $project->getUpdatedAt()->format(DATE_ATOM),
-            'slugs' => array_map(static fn (array $entry): string => $entry[0]->getSlug(), $pages),
+            'updatedAt' => $result['project']->getUpdatedAt()->format(DATE_ATOM),
+            'slugs' => $result['slugs'],
         ]);
     }
 }

@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Controller\Api;
 
-use App\Entity\Page;
 use App\Repository\PageRepository;
 use App\Repository\PageSlugRedirectRepository;
+use App\Service\PublicPageSerializer;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -18,6 +18,7 @@ final class PageController extends AbstractController
     public function __construct(
         private readonly PageRepository $pageRepository,
         private readonly PageSlugRedirectRepository $pageSlugRedirectRepository,
+        private readonly PublicPageSerializer $serializer,
     ) {
     }
 
@@ -38,34 +39,6 @@ final class PageController extends AbstractController
             );
         }
 
-        return $this->json($this->serializePage($page));
-    }
-
-    /** @return array<string, mixed> */
-    private function serializePage(Page $page): array
-    {
-        $sections = [];
-        foreach ($page->getSections() as $section) {
-            if (!$section->isVisible()) {
-                continue;
-            }
-
-            $sections[$section->getSectionKey()] = [
-                'type' => $section->getType(),
-                'title' => $section->getTitle(),
-                'content' => $section->getContent(),
-                'sortOrder' => $section->getSortOrder(),
-            ];
-        }
-
-        return [
-            'slug' => $page->getSlug(),
-            'title' => $page->getTitle(),
-            'metaTitle' => $page->getMetaTitle(),
-            'metaDescription' => $page->getMetaDescription(),
-            'html' => $page->getHtml(),
-            'css' => $page->getCss(),
-            'sections' => $sections,
-        ];
+        return $this->json($this->serializer->serialize($page));
     }
 }
